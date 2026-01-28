@@ -1,6 +1,7 @@
 {
   "plugins": [
     "badges",
-    "leaderboard"
+    "leaderboard",
+    "admin"
   ]
 }
