@@ -53,16 +53,7 @@ def award_badge(
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
         
-    # Check if already awarded? (Optional, maybe allow duplicates or not)
-    # let's prevent duplicates for now
-    existing = db.query(UserBadge).filter(
-        UserBadge.user_id == award_req.user_id,
-        UserBadge.badge_id == award_req.badge_id
-    ).first()
-    
-    if existing:
-        return {"status": "success", "message": "Badge already awarded", "data": existing}
-
+    # Always create a new award record, allowing duplicates.
     new_award = UserBadge(user_id=award_req.user_id, badge_id=award_req.badge_id)
     db.add(new_award)
     db.commit()
@@ -80,6 +71,23 @@ def get_my_badges(
     
     return {"status": "success", "data": user_badges}
 
+
+@router.get("/user_badges/user/{user_id}", response_model=UserBadgeListResponse)
+def get_user_badges_by_user_id(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    """
+    A debug endpoint to get all raw UserBadge entries for a specific user.
+    """
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    user_badges = db.query(UserBadge).filter(UserBadge.user_id == user_id).all()
+    return {"status": "success", "data": user_badges}
+
+
 @router.get("/badges/{badge_id}")
 def get_badge(badge_id: int, db: Session = Depends(get_db)):
     badge = db.query(Badge).filter(Badge.id == badge_id).first()
@@ -89,3 +97,24 @@ def get_badge(badge_id: int, db: Session = Depends(get_db)):
     earners = db.query(UserBadge).filter(UserBadge.badge_id == badge_id).all()
     
     return {"status": "success", "data": {"badge": badge, "earners": earners}}
+
+@router.post("/badges/remove", status_code=status.HTTP_200_OK)
+def remove_badge(
+    award_req: BadgeAward,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user)
+):
+    if not current_user.is_admin:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    user_badge = db.query(UserBadge).filter(
+        UserBadge.user_id == award_req.user_id,
+        UserBadge.badge_id == award_req.badge_id
+    ).first()
+
+    if not user_badge:
+        raise HTTPException(status_code=404, detail="Badge award not found for this user")
+
+    db.delete(user_badge)
+    db.commit()
+    return {"status": "success", "message": "Badge removed successfully"}

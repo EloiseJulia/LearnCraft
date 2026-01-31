@@ -28,9 +28,15 @@
                 {{ user.is_admin ? "Admin" : "Member" }}
               </span>
             </td>
-            <td>
-              <button @click="openBadgeModal(user)" class="btn btn-sm">
+            <td class="actions-cell">
+              <button @click="openBadgeModal(user, 'award')" class="btn btn-sm">
                 Award Badge
+              </button>
+              <button
+                @click="openBadgeModal(user, 'remove')"
+                class="btn btn-sm btn-danger"
+              >
+                Remove Badge
               </button>
             </td>
           </tr>
@@ -38,10 +44,10 @@
       </table>
     </div>
 
-    <!-- Modal for awarding badge -->
+    <!-- Modal for awarding/removing badge -->
     <div v-if="selectedUser" class="modal-overlay" @click.self="closeModal">
       <div class="modal-content card">
-        <h3>Award Badge to {{ selectedUser.username }}</h3>
+        <h3>{{ modalTitle }}</h3>
         <div class="form-group">
           <label for="badge-select">Select a badge:</label>
           <select
@@ -50,14 +56,23 @@
             class="form-control"
           >
             <option disabled :value="null">Please select one</option>
-            <option v-for="badge in badges" :key="badge.id" :value="badge.id">
+            <option
+              v-for="badge in badgeListForModal"
+              :key="badge.id"
+              :value="badge.id"
+            >
               {{ badge.name }}
             </option>
           </select>
         </div>
         <div class="modal-actions">
           <button @click="closeModal" class="btn btn-secondary">Cancel</button>
-          <button @click="awardBadge" class="btn" :disabled="!selectedBadgeId">
+          <button
+            @click="handleBadgeAction"
+            class="btn"
+            :class="{ 'btn-danger': modalMode === 'remove' }"
+            :disabled="!selectedBadgeId"
+          >
             Confirm
           </button>
         </div>
@@ -67,14 +82,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onMounted, computed } from "vue";
 import api from "../../../utils/http";
+import { useLeaderboardStore } from "../../../stores/leaderboard";
+
+const leaderboardStore = useLeaderboardStore();
 
 const users = ref([]);
-const badges = ref([]);
+const allBadges = ref([]);
+const userBadges = ref({}); // Store badges per user
 const loading = ref(true);
 const selectedUser = ref(null);
 const selectedBadgeId = ref(null);
+const modalMode = ref("award"); // 'award' or 'remove'
 
 const fetchUsers = async () => {
   try {
@@ -85,20 +105,48 @@ const fetchUsers = async () => {
   }
 };
 
-const fetchBadges = async () => {
+const fetchAllBadges = async () => {
   try {
     const response = await api.get("/badges");
-    badges.value = response.data.data;
+    allBadges.value = response.data.data;
   } catch (e) {
-    console.error("Failed to fetch badges", e);
+    console.error("Failed to fetch all badges", e);
   }
 };
 
-const openBadgeModal = (user) => {
+const fetchUserBadges = async (userId) => {
+  // Always refetch user's badges to get the most current list
+  try {
+    // Ensure all badges are available for ID mapping
+    if (allBadges.value.length === 0) {
+      await fetchAllBadges();
+    }
+    const response = await api.get(`/leaderboard/user/${userId}`);
+    userBadges.value[userId] = response.data.data
+      .map((b) => {
+        const fullBadge = allBadges.value.find((ab) => ab.name === b.name);
+        return { ...b, id: fullBadge?.id };
+      })
+      .filter((b) => b.id); // Filter out any badges that couldn't be mapped
+  } catch (e) {
+    console.error(`Failed to fetch badges for user ${userId}`, e);
+    userBadges.value[userId] = []; // Set to empty on error
+  }
+};
+
+const openBadgeModal = async (user, mode) => {
   selectedUser.value = user;
+  modalMode.value = mode;
   selectedBadgeId.value = null;
-  if (badges.value.length === 0) {
-    fetchBadges();
+
+  // Ensure the master list of all badges is loaded
+  if (allBadges.value.length === 0) {
+    await fetchAllBadges();
+  }
+
+  // If removing, we need the specific badges the user owns
+  if (mode === "remove") {
+    await fetchUserBadges(user.id);
   }
 };
 
@@ -106,19 +154,43 @@ const closeModal = () => {
   selectedUser.value = null;
 };
 
-const awardBadge = async () => {
+const modalTitle = computed(() => {
+  if (!selectedUser.value) return "";
+  return modalMode.value === "award"
+    ? `Award Badge to ${selectedUser.value.username}`
+    : `Remove Badge from ${selectedUser.value.username}`;
+});
+
+const badgeListForModal = computed(() => {
+  if (modalMode.value === "remove") {
+    return userBadges.value[selectedUser.value.id] || [];
+  }
+  return allBadges.value;
+});
+
+const handleBadgeAction = async () => {
   if (!selectedBadgeId.value) return;
+
+  const endpoint =
+    modalMode.value === "award" ? "/badges/award" : "/badges/remove";
+  const actionText = modalMode.value === "award" ? "awarded" : "removed";
+
   try {
-    await api.post("/badges/award", {
+    await api.post(endpoint, {
       user_id: selectedUser.value.id,
       badge_id: selectedBadgeId.value,
     });
-    // Ideally, show a toast notification instead of an alert
-    alert("Badge awarded successfully!");
+    alert(`Badge ${actionText} successfully!`);
+
+    // Re-fetch leaderboard data after action
+    leaderboardStore.fetchLeaderboard();
+
     closeModal();
   } catch (e) {
-    console.error("Failed to award badge", e);
-    alert("Failed to award badge. " + (e.response?.data?.detail || ""));
+    console.error(`Failed to ${modalMode.value} badge`, e);
+    alert(
+      `Failed to ${modalMode.value} badge. ` + (e.response?.data?.detail || ""),
+    );
   }
 };
 
@@ -138,10 +210,15 @@ onMounted(async () => {
   font-weight: 600;
 }
 .badge-admin {
-  background-color: var(--danger-color);
+  background-color: var(--accent-color);
 }
 .badge-member {
-  background-color: var(--success-color);
+  background-color: var(--secondary-color);
+}
+
+.actions-cell {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .modal-overlay {

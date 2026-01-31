@@ -9,7 +9,8 @@ A modern, full-stack student society management platform built with **FastAPI** 
 - **JWT Authentication** - Secure user registration and login with token-based authentication
 - **Role-Based Access Control** - Admin and regular user roles with granular permissions
 - **RESTful API** - Well-structured API endpoints following industry best practices
-- **Responsive UI** - Modern Vue 3 frontend with intuitive navigation
+- **Modern UI/UX** - Polished Vue 3 interface with CSS variables, sticky navigation, and beautiful aesthetics
+- **AI-Powered** - Integrated AI Assistant logic for enhanced student support (Mock RAG implementation)
 
 ### Plugin Ecosystem
 
@@ -33,6 +34,13 @@ The platform uses a modular "LEGO" plugin architecture where features can be ind
 - User management interface
 - Badge awarding system
 - Comprehensive user analytics
+
+#### 🤖 AI Assistant Plugin
+
+- Intelligent Chatbot for student queries
+- RAG (Retrieval-Augmented Generation) based knowledge base
+- Admin interface for uploading learning materials (.md/.txt)
+- Context-aware answers based on community documents
 
 ## 🏗️ Architecture
 
@@ -67,7 +75,8 @@ learn-craft/
 │   │   ├── plugins/       # Modular plugin system
 │   │   │   ├── admin/     # Admin dashboard plugin
 │   │   │   ├── badges/    # Badge system plugin
-│   │   │   └── leaderboard/ # Leaderboard plugin
+│   │   │   ├── leaderboard/ # Leaderboard plugin
+│   │   │   └── ai_assistant/ # AI RAG Assistant plugin
 │   │   └── main.py        # FastAPI application entry point
 │   ├── venv/              # Python virtual environment
 │   ├── requirements.txt   # Python dependencies
@@ -79,8 +88,7 @@ learn-craft/
     │   ├── api/           # API client utilities
     │   ├── components/    # Reusable Vue components
     │   ├── plugins/       # Frontend plugin views
-    │   │   ├── admin/
-    │   │   ├── badges/
+    │   │   ├── admin/│   │   │   ├── ai_assistant/    │   │   ├── badges/
     │   │   └── leaderboard/
     │   ├── router/        # Vue Router configuration
     │   ├── stores/        # Pinia state stores

@@ -2,6 +2,7 @@
   "plugins": [
     "badges",
     "leaderboard",
-    "admin"
+    "admin",
+    "ai_assistant"
   ]
 }
